@@ -498,6 +498,11 @@ presentAs(mode: ToolPresentationMode): () => void
 /**
  * Register globally or in the calling agent scope. Scoped tools shadow
  * globals; duplicates within one layer and the reserved `run_code` name fail.
+ *
+ * `parameters` must be an object-rooted JSON Schema (`type: "object"`,
+ * validated at registration), because the schema is forwarded verbatim to
+ * the model API as the function's argument schema and every model
+ * function-calling API requires an object root.
  * @param definition - tool schema, execution, and optional finalization/presentation callbacks.
  * @returns the exact disposer that unregisters the tool.
  */

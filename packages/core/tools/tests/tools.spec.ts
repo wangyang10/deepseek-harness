@@ -234,6 +234,59 @@ describe('ToolRuntime', () => {
       .toThrow('must declare output { schema, render, presentationMeta? }')
   })
 
+  it('rejects parameters that are not an object-rooted JSON Schema at registration', async () => {
+    const ctx = await setup()
+    // A bare property map (the shape a third-party plugin may pass) is not an
+    // object-rooted JSON Schema: the model API rejects it with an opaque 400
+    // on every request, so registration must fail loudly.
+    const bareMap = {
+      ...echoTool,
+      name: 'vision_query',
+      parameters: {
+        images: { type: 'array', required: true, items: { type: 'string' } },
+        prompt: { type: 'string' },
+      },
+      async execute() { return 'ok' },
+    } as unknown as ToolDefinition
+    const rootViolation = /schema.type must be "object" \(model function-calling APIs reject any other root\)/
+    expect(() => ctx.tools.register(bareMap)).toThrow(JsonSchemaError)
+    expect(() => ctx.tools.register(bareMap)).toThrow(rootViolation)
+
+    const empty = {
+      ...echoTool, name: 'empty-params', parameters: {}, async execute() { return 'ok' },
+    } as unknown as ToolDefinition
+    expect(() => ctx.tools.register(empty)).toThrow(rootViolation)
+
+    const stringRoot = {
+      ...echoTool, name: 'string-root', parameters: { type: 'string' }, async execute() { return 'ok' },
+    } as unknown as ToolDefinition
+    expect(() => ctx.tools.register(stringRoot)).toThrow(rootViolation)
+
+    const arrayParameters = {
+      ...echoTool, name: 'array-params', parameters: ['not', 'a', 'record'], async execute() { return 'ok' },
+    } as unknown as ToolDefinition
+    expect(() => ctx.tools.register(arrayParameters)).toThrow(rootViolation)
+
+    // Only the API's root contract is enforced: MCP servers pass through
+    // their own JSON Schema vocabulary outside the enforced subset.
+    const passThroughVocabulary = {
+      ...echoTool, name: 'pass-through-vocabulary',
+      parameters: {
+        $schema: 'https://json-schema.org/draft/2020-12/schema',
+        type: 'object',
+        properties: { a: { type: 'string', minLength: 1 } },
+      },
+      async execute() { return 'ok' },
+    } as unknown as ToolDefinition
+    expect(() => ctx.tools.register(passThroughVocabulary)).not.toThrow()
+
+    const valid = {
+      ...echoTool, name: 'object-rooted', parameters: { type: 'object' }, async execute() { return 'ok' },
+    } as unknown as ToolDefinition
+    expect(() => ctx.tools.register(valid)).not.toThrow()
+    expect(ctx.tools.schemas().map(schema => schema.name)).toContain('object-rooted')
+  })
+
   it('rejects lossy and schema-mismatched body values before post-execute', async () => {
     const ctx = await setup()
     ctx.tools.register(defineTool({

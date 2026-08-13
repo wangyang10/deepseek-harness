@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-08-13-tool-registration-validates-parameters-schema.md
+2026-08-13-tool-registration-validates-parameters-schema.md: d2257d2fa758e2de94b9ab7c33512284917d6c26
+2026-08-13-tool-registration-validates-parameters-schema.zh.md: c0181597343bc062c422568be03f9c3da6404167

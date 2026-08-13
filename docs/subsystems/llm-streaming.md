@@ -530,7 +530,11 @@ interface FinishReasonMap {
 interface ToolSchema {
   name: string
   description: string
-  /** JSON Schema object for the arguments. */
+  /**
+   * Object-rooted JSON Schema for the arguments, forwarded verbatim to the
+   * provider: model function-calling APIs require a `type: "object"` root.
+   * The registry validates the root contract at `tools.register()` time.
+   */
   parameters: Record<string, unknown>
 }
 ```

@@ -19,7 +19,7 @@ import type { CodeRuntime } from '@deepseek-ai/dsh-code-runtime'
 // augmentation. The seam stays optional at runtime — see `serviceAsk`.
 import type {} from '@deepseek-ai/dsh-user-approval'
 import type { ToolCallView, ToolResultView } from './presentation.ts'
-import { assertSupportedJsonSchema, validateJsonSchemaValue } from './json-schema.ts'
+import { assertSupportedJsonSchema, isJsonSchemaRecord, JsonSchemaError, validateJsonSchemaValue } from './json-schema.ts'
 import type { JsonSchemaNode } from './json-schema.ts'
 import { createRunCodeTool, RUN_CODE_NAME, SDK_SECTION_ORDER } from './code-mode.ts'
 import type { CodeSdkLanguage } from './code-mode.ts'
@@ -1031,6 +1031,11 @@ export class ToolRuntime extends Service {
   /**
    * Register globally or in the calling agent scope. Scoped tools shadow
    * globals; duplicates within one layer and the reserved `run_code` name fail.
+   *
+   * `parameters` must be an object-rooted JSON Schema (`type: "object"`,
+   * validated at registration), because the schema is forwarded verbatim to
+   * the model API as the function's argument schema and every model
+   * function-calling API requires an object root.
    * @param definition - tool schema, execution, and optional finalization/presentation callbacks.
    * @returns the exact disposer that unregisters the tool.
    */
@@ -1043,6 +1048,16 @@ export class ToolRuntime extends Service {
       throw new TypeError(`tool "${name}" must declare output { schema, render, presentationMeta? }`)
     }
     assertSupportedJsonSchema(output.schema)
+    // The parameters schema is forwarded verbatim to the model API, which
+    // requires an object root; a value that is not object-rooted (e.g. a
+    // bare property map from a third-party plugin) makes every request fail
+    // upstream with an opaque 400. Only the API's root contract is enforced
+    // here — MCP servers pass through their own JSON Schema vocabulary
+    // (`$schema`, `minLength`, ...) outside the enforced subset, so the rest
+    // of the schema stays unvalidated pass-through.
+    if (!isJsonSchemaRecord(definition.parameters) || definition.parameters.type !== 'object') {
+      throw new JsonSchemaError(['schema.type must be "object" (model function-calling APIs reject any other root)'])
+    }
     const timeoutMs = definition.timeoutMs
     if (timeoutMs !== undefined
       && (!Number.isFinite(timeoutMs) || timeoutMs <= 0)) {
